@@ -42,7 +42,7 @@ jobs:
         with:
           flutter-version: '3.41.9'
           channel: stable
-          cache: true
+          cache: ${{ inputs.runner != 'my-mac' }}
 
       - name: Flutter version
         run: flutter --version
