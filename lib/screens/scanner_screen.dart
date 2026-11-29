@@ -189,6 +189,11 @@ class _ScannerScreenState extends State<ScannerScreen>
   bool _submittingAnswer = false;
   ImageProvider? _frozenFrame;
 
+  // One scan per turn: after a question the scanner stays locked on the
+  // "Giliran seterusnya" card until the player confirms they have moved.
+  bool _turnLocked = false;
+  int? _lastAnsweredSquare;
+
   late AnimationController _cardAnimController;
   late Animation<double> _cardScale;
 
@@ -403,6 +408,26 @@ class _ScannerScreenState extends State<ScannerScreen>
     _isHandlingDetection = true;
     final generation = ++_detectionGeneration;
 
+    final normalizedName = _normalizeImageName(imageName);
+    final scannedSquare = int.tryParse(
+      _placeInfo[normalizedName]?['checkpoint'] ?? '',
+    );
+    // The same square cannot be scored twice in a row; the player must move.
+    if (scannedSquare != null && scannedSquare == _lastAnsweredSquare) {
+      _ignoredImageName = normalizedName;
+      _isHandlingDetection = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Petak $scannedSquare baru sahaja dijawab. '
+              'Gerakkan pemain ke petak lain dahulu.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     ImageProvider? frozen;
     try {
       frozen = await _sessionManager?.snapshot();
@@ -420,7 +445,6 @@ class _ScannerScreenState extends State<ScannerScreen>
       _sessionManager = null;
     });
 
-    final normalizedName = _normalizeImageName(imageName);
     final place = _placeInfo[normalizedName]?['place'];
     // The card sets the difficulty (ASAS..CABARAN); the topic picked on the
     // home screen sets the subject. Only Tourism Melaka is answered from the
@@ -583,6 +607,9 @@ class _ScannerScreenState extends State<ScannerScreen>
     }
 
     if (!mounted) return;
+    _lastAnsweredSquare = int.tryParse(
+      _placeInfo[_detectedImageName]?['checkpoint'] ?? '',
+    );
     setState(() {
       _submittedAnswer = submitted;
       _answerCorrect = isCorrect;
@@ -612,12 +639,19 @@ class _ScannerScreenState extends State<ScannerScreen>
       if (mounted) {
         setState(() {
           _showingQuestion = false;
-          _frozenFrame = null;
           _detectedImageName = null;
-          _cameraActive = true;
-          _cameraGeneration++;
+          _turnLocked = true;
         });
       }
+    });
+  }
+
+  void _startNextTurn() {
+    setState(() {
+      _turnLocked = false;
+      _frozenFrame = null;
+      _cameraActive = true;
+      _cameraGeneration++;
     });
   }
 
@@ -817,6 +851,15 @@ class _ScannerScreenState extends State<ScannerScreen>
                 onGoToQuestion: _goToQuestion,
                 onScanAgain: _scanAgain,
               ),
+            ),
+
+          if (_turnLocked)
+            _TurnLockCard(
+              lastAnswerCorrect: _answerCorrect == true,
+              score: _score,
+              total: _questionsAnswered,
+              onContinue: _startNextTurn,
+              onExit: () => Navigator.pop(context),
             ),
 
           // Question overlay
@@ -1501,7 +1544,7 @@ class _QuestionOverlay extends StatelessWidget {
                             ),
                           ),
                           child: const Text(
-                            'Imbas Seterusnya',
+                            'Giliran Seterusnya',
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -1613,6 +1656,132 @@ class _QuestionOverlay extends StatelessWidget {
         ),
       );
     });
+  }
+}
+
+// ── Giliran seterusnya ────────────────────────────────────────────────────────
+
+/// Shown after every answered question: tells the player how to move and keeps
+/// the scanner locked so a square cannot be scanned again until they have.
+class _TurnLockCard extends StatelessWidget {
+  final bool lastAnswerCorrect;
+  final int score;
+  final int total;
+  final VoidCallback onContinue;
+  final VoidCallback onExit;
+
+  const _TurnLockCard({
+    required this.lastAnswerCorrect,
+    required this.score,
+    required this.total,
+    required this.onContinue,
+    required this.onExit,
+  });
+
+  static const _red = Color(0xFF8B1A1A);
+
+  static const _steps = [
+    'Baling dadu fizikal, atau tekan butang Dadu di skrin utama.',
+    'Gerakkan buah pemain ke hadapan mengikut nombor dadu.',
+    'Jika mendarat di petak Matematik, kira operasinya dan gerak ke petak hasil.',
+    'Jika mendarat di petak bergambar, tekan butang di bawah dan imbas petak itu.',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.black.withOpacity(0.6),
+      alignment: Alignment.center,
+      child: Container(
+        margin: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                lastAnswerCorrect ? 'Betul! +1 markah' : 'Tiada markah kali ini',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: lastAnswerCorrect
+                      ? Colors.green.shade700
+                      : Colors.red.shade700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Skor: $score / $total',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Giliran Seterusnya',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: _red,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < _steps.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CircleAvatar(
+                        radius: 11,
+                        backgroundColor: _red,
+                        child: Text(
+                          '${i + 1}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _steps[i],
+                          style: const TextStyle(fontSize: 13.5, height: 1.35),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              ElevatedButton(
+                onPressed: onContinue,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _red,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'Sudah bergerak — Imbas petak',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton(onPressed: onExit, child: const Text('Keluar')),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
