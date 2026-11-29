@@ -21,6 +21,10 @@ on:
         options:
           - github-hosted
           - my-mac
+      auto_version:
+        description: 'Auto-bump version to 1.0.<run number>+<run number> (always higher than the last run)'
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -46,6 +50,14 @@ jobs:
 
       - name: Flutter version
         run: flutter --version
+
+      - name: Auto-bump version
+        if: inputs.auto_version
+        run: |
+          N=${{ github.run_number }}
+          perl -pi -e "s/^version:.*/version: 1.0.$N+$N/" pubspec.yaml
+          perl -pi -e "s/const appVersion = '.*';/const appVersion = '1.0.$N+$N';/" lib/app_version.dart
+          echo "Version set to 1.0.$N+$N"
 
       - name: Install Flutter dependencies
         run: flutter pub get
