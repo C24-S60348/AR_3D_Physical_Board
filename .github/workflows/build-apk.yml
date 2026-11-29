@@ -79,12 +79,12 @@ jobs:
       - name: Save to local folder (my-mac)
         if: inputs.runner == 'my-mac'
         run: |
-          OUT="$HOME/Downloads/ar-builds/$(date +%Y%m%d-%H%M%S)"
-          mkdir -p "$OUT"
-          cp build/app/outputs/flutter-apk/*.apk "$OUT"/ 2>/dev/null || true
-          cp build/app/outputs/bundle/release/*.aab "$OUT"/ 2>/dev/null || true
-          ls -lh "$OUT"
-          open "$OUT" || true
+          BASE="$HOME/Downloads/appbuild/${{ github.event.repository.name }}"
+          mkdir -p "$BASE/apk" "$BASE/aab"
+          cp build/app/outputs/flutter-apk/*.apk "$BASE/apk"/ 2>/dev/null || true
+          cp build/app/outputs/bundle/release/*.aab "$BASE/aab"/ 2>/dev/null || true
+          ls -lh "$BASE"/apk "$BASE"/aab 2>/dev/null
+          open "$BASE" || true
 
       - name: Upload artifacts
         if: inputs.runner != 'my-mac'
