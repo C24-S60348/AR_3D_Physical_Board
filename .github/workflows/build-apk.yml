@@ -13,11 +13,19 @@ on:
           - apk-split-per-abi
           - aab
           - apk-and-aab
+      runner:
+        description: 'Where to build'
+        type: choice
+        required: true
+        default: github-hosted
+        options:
+          - github-hosted
+          - my-mac
 
 jobs:
   build:
     name: Build Flutter ${{ inputs.build_type }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'my-mac' && fromJSON('["self-hosted", "macOS", "ARM64"]') || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout repository
