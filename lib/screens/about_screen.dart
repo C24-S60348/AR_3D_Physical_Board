@@ -99,7 +99,11 @@ class AboutScreen extends StatelessWidget {
                         const SizedBox(height: 14),
 
                         _TeamMember(name: 'Pn. Jehan', role: 'Penyelia'),
-                        _TeamMember(name: 'Pn. Faiizah', role: 'Penyelia'),
+                        _TeamMember(
+                          name: 'Pn. Faiizah',
+                          role: 'Penyelia',
+                          onTap: () => Navigator.pushNamed(context, '/devlog'),
+                        ),
                         _TeamMember(
                           name: 'AF1 Productions',
                           role: 'Pembangun Aplikasi',

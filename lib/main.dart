@@ -11,6 +11,7 @@ import 'screens/nota_screen.dart';
 import 'screens/loading_screen.dart';
 import 'screens/lecturer_screen.dart';
 import 'screens/survey_screen.dart';
+import 'screens/devlog_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +48,7 @@ class IGBApp extends StatelessWidget {
         '/nota': (_) => const NotaScreen(),
         '/loading': (_) => const LoadingScreen(),
         '/lecturer': (_) => const LecturerScreen(),
+        '/devlog': (_) => const DevLogScreen(),
       },
     );
   }
