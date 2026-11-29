@@ -76,7 +76,18 @@ jobs:
             apk-and-aab)       flutter build apk $FLAGS && flutter build appbundle $FLAGS ;;
           esac
 
+      - name: Save to local folder (my-mac)
+        if: inputs.runner == 'my-mac'
+        run: |
+          OUT="$HOME/Downloads/ar-builds/$(date +%Y%m%d-%H%M%S)"
+          mkdir -p "$OUT"
+          cp build/app/outputs/flutter-apk/*.apk "$OUT"/ 2>/dev/null || true
+          cp build/app/outputs/bundle/release/*.aab "$OUT"/ 2>/dev/null || true
+          ls -lh "$OUT"
+          open "$OUT" || true
+
       - name: Upload artifacts
+        if: inputs.runner != 'my-mac'
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ inputs.build_type }}
