@@ -1,8 +1,20 @@
-name: Build iOS (self-hosted Mac)
+name: Build iOS Release
 
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: 'Where to build'
+        type: choice
+        required: true
+        default: my-mac
+        options:
+          - my-mac
+          - github-hosted
+      upload:
+        description: 'Upload to App Store Connect after build. Off = only produce the .ipa for Transporter'
+        type: boolean
+        default: false
       auto_version:
         description: 'Auto-bump version to 1.0.<run number>+<run number> (App Store needs a higher build number each upload)'
         type: boolean
@@ -10,8 +22,8 @@ on:
 
 jobs:
   build:
-    name: Build iOS IPA for Transporter
-    runs-on: [self-hosted, macOS, ARM64]
+    name: Build iOS IPA (${{ inputs.runner }})
+    runs-on: ${{ inputs.runner == 'my-mac' && fromJSON('["self-hosted", "macOS", "ARM64"]') || 'macos-latest' }}
 
     steps:
       - name: Checkout repository
@@ -22,13 +34,41 @@ jobs:
         with:
           flutter-version: '3.41.9'
           channel: stable
-          cache: false
+          cache: ${{ inputs.runner != 'my-mac' }}
 
       - name: Auto-bump version
         if: ${{ inputs.auto_version }}
         run: |
           sed -i '' -E "s/^version: .*/version: 1.0.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
           grep '^version:' pubspec.yaml
+
+      # Same GitHub Secrets for both runners: certificate and profile go into a
+      # temporary keychain, so the Mac's own keychain is not needed.
+      - name: Import certificate and provisioning profile
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          PROVISION_PROFILE_BASE64: ${{ secrets.PROVISION_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          echo "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          echo "$PROVISION_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/profile.plist")
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          echo "Profile name (must be igb-appstore):"
+          /usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/profile.plist"
 
       - name: Install dependencies
         run: flutter pub get
@@ -37,27 +77,25 @@ jobs:
         working-directory: ios
         run: pod install
 
-      # Uses the Apple Distribution certificate and automatic signing already set up
-      # in this Mac's keychain / Xcode (team P4D3WALDYR).
-      - name: Build IPA
+      # Runner target only: manual signing with the distribution certificate and profile.
+      - name: Set manual signing on Runner target
         run: |
-          flutter build ipa --release --export-method app-store || true
-          if ! ls build/ios/ipa/*.ipa >/dev/null 2>&1; then
-            echo "::error::IPA export failed (no Apple Distribution certificate usable on this Mac)."
-            if [ -d build/ios/archive/Runner.xcarchive ]; then
-              mkdir -p "$HOME/Desktop/igb-ipa"
-              rm -rf "$HOME/Desktop/igb-ipa/Runner.xcarchive"
-              cp -R build/ios/archive/Runner.xcarchive "$HOME/Desktop/igb-ipa/"
-              echo "Archive saved to ~/Desktop/igb-ipa/Runner.xcarchive. Open it in Xcode > Window > Organizer to distribute."
-            fi
-            exit 1
-          fi
+          ruby -e '
+            require "xcodeproj"
+            p = Xcodeproj::Project.open("ios/Runner.xcodeproj")
+            t = p.targets.find { |x| x.name == "Runner" }
+            t.build_configurations.each do |c|
+              c.build_settings["CODE_SIGN_STYLE"] = "Manual"
+              c.build_settings["DEVELOPMENT_TEAM"] = "P4D3WALDYR"
+              c.build_settings["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+              c.build_settings["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+              c.build_settings["PROVISIONING_PROFILE_SPECIFIER"] = "igb-appstore"
+            end
+            p.save
+          '
 
-      - name: Copy IPA to ~/Desktop/igb-ipa
-        run: |
-          mkdir -p "$HOME/Desktop/igb-ipa"
-          cp build/ios/ipa/*.ipa "$HOME/Desktop/igb-ipa/"
-          ls -l "$HOME/Desktop/igb-ipa"
+      - name: Build IPA
+        run: flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
@@ -65,3 +103,29 @@ jobs:
           name: igb-ios-ipa
           path: build/ios/ipa/*.ipa
           if-no-files-found: error
+
+      - name: Copy IPA to ~/Desktop/igb-ipa (my-mac only)
+        if: ${{ inputs.runner == 'my-mac' }}
+        run: |
+          mkdir -p "$HOME/Desktop/igb-ipa"
+          cp build/ios/ipa/*.ipa "$HOME/Desktop/igb-ipa/"
+          ls -l "$HOME/Desktop/igb-ipa"
+
+      - name: Upload to App Store Connect
+        if: ${{ inputs.upload }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$ASC_KEY_BASE64" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          xcrun altool --upload-app --type ios --file build/ios/ipa/*.ipa \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Clean up keychain and keys
+        if: ${{ always() }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist"
+          rm -rf "$HOME/.appstoreconnect/private_keys"
