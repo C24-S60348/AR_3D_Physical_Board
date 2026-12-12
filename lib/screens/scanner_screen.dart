@@ -1683,8 +1683,8 @@ class _TurnLockCard extends StatelessWidget {
   static const _steps = [
     'Baling dadu fizikal, atau tekan butang Dadu di skrin utama.',
     'Gerakkan buah pemain ke hadapan mengikut nombor dadu.',
-    'Jika mendarat di petak Matematik, kira operasinya dan gerak ke petak hasil.',
-    'Jika mendarat di petak bergambar, tekan butang di bawah dan imbas petak itu.',
+    'Jika mendarat di petak Matematik, kira operasinya (contoh +12) dan gerak ke petak hasil. Tiada soalan.',
+    'Jika mendarat di petak tempat/bangunan, tekan butang di bawah dan imbas petak itu, kemudian jawab soalan.',
   ];
 
   @override
@@ -1732,6 +1732,19 @@ class _TurnLockCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
+              if (!lastAnswerCorrect)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Jawapan salah: undur buah pemain ke petak sebelum ini.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.red.shade700,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
               for (var i = 0; i < _steps.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),

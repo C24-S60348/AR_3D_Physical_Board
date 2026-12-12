@@ -41,9 +41,16 @@ class _TutorialScreenState extends State<TutorialScreen> {
     _TutorialStep(
       title: 'Kumpul Ganjaran',
       description:
-          'Setiap jawapan betul memberikan markah kepada anda! Kumpul sebanyak mungkin markah untuk menang.',
+          'Jawapan betul: kekal di petak itu dan dapat markah. Jawapan salah: undur ke petak sebelum ini. Pemain pertama sampai tepat di petak 100 menang.',
       icon: Icons.emoji_events_rounded,
       tag: '04',
+    ),
+    _TutorialStep(
+      title: 'Cara Bermain',
+      description:
+          'Mula di petak 1 dan baling dadu. Petak tempat/bangunan: imbas dan jawab soalan. Petak Matematik: hanya gerak ikut operasi (contoh +12), tiada soalan.',
+      icon: Icons.casino_rounded,
+      tag: '05',
     ),
   ];
 
