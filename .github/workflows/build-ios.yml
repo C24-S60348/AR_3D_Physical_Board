@@ -1,0 +1,56 @@
+name: Build iOS (self-hosted Mac)
+
+on:
+  workflow_dispatch:
+    inputs:
+      auto_version:
+        description: 'Auto-bump version to 1.0.<run number>+<run number> (App Store needs a higher build number each upload)'
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    name: Build iOS IPA for Transporter
+    runs-on: [self-hosted, macOS, ARM64]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.9'
+          channel: stable
+          cache: false
+
+      - name: Auto-bump version
+        if: ${{ inputs.auto_version }}
+        run: |
+          sed -i '' -E "s/^version: .*/version: 1.0.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
+          grep '^version:' pubspec.yaml
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+
+      # Uses the Apple Distribution certificate and automatic signing already set up
+      # in this Mac's keychain / Xcode (team P4D3WALDYR).
+      - name: Build IPA
+        run: flutter build ipa --release --export-method app-store
+
+      - name: Copy IPA to ~/Desktop/igb-ipa
+        run: |
+          mkdir -p "$HOME/Desktop/igb-ipa"
+          cp build/ios/ipa/*.ipa "$HOME/Desktop/igb-ipa/"
+          ls -l "$HOME/Desktop/igb-ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: igb-ios-ipa
+          path: build/ios/ipa/*.ipa
+          if-no-files-found: error

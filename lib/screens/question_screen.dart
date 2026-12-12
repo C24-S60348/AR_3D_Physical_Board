@@ -273,8 +273,12 @@ class _QuestionScreenState extends State<QuestionScreen>
               decoration: InputDecoration(
                 labelText: 'Taip jawapan anda',
                 labelStyle: const TextStyle(color: Colors.white70),
-                hintText: 'Contoh: 0.5 atau 1/2',
+                hintText: 'Contoh: 12, 1/2, y = 3x + 2',
                 hintStyle: const TextStyle(color: Colors.white38),
+                helperText:
+                    'Pecahan: 1/2 atau 0.5. Kuasa: x^3 (atau x³). Ruang diabaikan.',
+                helperMaxLines: 2,
+                helperStyle: const TextStyle(color: Colors.white60),
                 prefixIcon: const Icon(
                   Icons.edit_outlined,
                   color: Colors.amber,
