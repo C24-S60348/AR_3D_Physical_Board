@@ -39,8 +39,11 @@ jobs:
       - name: Auto-bump version
         if: ${{ inputs.auto_version }}
         run: |
-          sed -i '' -E "s/^version: .*/version: 1.0.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
-          grep '^version:' pubspec.yaml
+          # run_number is counted per workflow, so offset it to stay above the Android builds
+          N=$(( ${{ github.run_number }} + 100 ))
+          sed -i '' -E "s/^version:.*/version: 1.0.$N+$N/" pubspec.yaml
+          sed -i '' -E "s/const appVersion = '.*';/const appVersion = '1.0.$N+$N';/" lib/app_version.dart
+          echo "Version set to 1.0.$N+$N"
 
       # Same GitHub Secrets for both runners: certificate and profile go into a
       # temporary keychain, so the Mac's own keychain is not needed.
